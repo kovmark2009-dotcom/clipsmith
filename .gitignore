@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+work/
+models/
+.env
+*.log
+
+# personal / scratch files that must never be published
+IMG_*.HEIC
+_paste_kit.html
+tiktok_app_icon.png
+.claude/
+*.bak.html

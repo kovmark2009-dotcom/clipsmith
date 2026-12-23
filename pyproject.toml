@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "clipsmith"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "faster-whisper>=1.1.0",
+    "ctranslate2>=4.6.0",
+    "av>=12,<19",
+    "opencv-python>=4.10.0",
+    "scenedetect>=0.6.4",
+    "numpy>=1.26,<3",
+    "openai>=1.40.0",
+    "yt-dlp>=2025.1.1",
+    "gradio>=5.0.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "python-multipart>=0.0.9",
+    "typer>=0.12.0",
+    "rich>=13.0.0",
+    "python-dotenv>=1.0.0",
+    "tiktoklive>=7.0.1",
+]
+
+[project.scripts]
+clipsmith = "clipsmith.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["clipsmith"]

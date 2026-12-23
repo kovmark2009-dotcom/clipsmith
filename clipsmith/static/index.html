@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClipSmith — turn long videos into viral clips</title>
+<!-- the brand mark: the header's violet→blue gradient square with the scissors,
+     so the browser tab and bookmarks carry the same icon as the app -->
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%238b5cf6'/><stop offset='1' stop-color='%234f8cff'/></linearGradient></defs><rect width='64' height='64' rx='14' fill='url(%23g)'/><g transform='translate(10 10) scale(1.8333)' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><circle cx='6' cy='6' r='3'/><circle cx='6' cy='18' r='3'/><path d='M20 4 8.12 15.88'/><path d='M14.47 14.48 20 20'/><path d='M8.12 8.12 12 12'/></g></svg>">
+<link rel="stylesheet" href="/app.css">
+<script>
+  /* Runs before the first paint, so a saved light choice never flashes dark
+     first. ?theme=dark|light overrides it for one look without saving. */
+  try{
+    const q = new URLSearchParams(location.search).get('theme');
+    const t = (q === 'dark' || q === 'light') ? q : localStorage.getItem('cs-theme');
+    if(t) document.documentElement.dataset.theme = t;
+  }catch(e){}
+</script>
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <div class="logo"><span class="mark">✂</span> ClipSmith</div>
+    <span class="badge"><span class="dot"></span> 100% local</span>
+    <div class="spacer"></div>
+    <button class="brain" id="libBtn" title="Every clip ClipSmith has saved — play, download, post">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.2" y="2.6" width="17.6" height="18.8" rx="3"/><path d="M8.2 2.6v18.8M15.8 2.6v18.8"/><path d="M3.2 8.9h5M3.2 15.1h5M15.8 8.9h5M15.8 15.1h5"/></svg>
+      <span class="t">Library</span>
+    </button>
+    <button class="brain" id="brain" title="Checking the model server…">
+      <span class="dot"></span><span class="t" id="brainTxt">checking the model server…</span>
+    </button>
+    <button class="toggle" id="themeBtn" title="Toggle theme">◐</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="heroSec">
+    <div class="hero">
+      <div class="eyebrow"><span class="spark"></span> <b>AI clip studio</b> · your machine, your model, zero fees</div>
+      <h1>Turn long videos into <span class="grad">viral clips</span></h1>
+      <p>Drop a podcast, interview or stream. ClipSmith lets you pick the part you care about,
+         finds the best moments, scores their viral potential, reframes to vertical and burns in
+         captions — all on your own machine.</p>
+    </div>
+
+    <div class="card inputcard">
+      <div class="srctabs" id="srcTabs">
+        <button type="button" class="on" data-tab="vod">📼 Video / URL</button>
+        <button type="button" data-tab="drive">📥 Drive</button>
+        <button type="button" data-tab="live"><span class="livedot"></span> Twitch live</button>
+        <button type="button" data-tab="camp">🏆 Campaigns</button>
+      </div>
+
+      <div id="vodTab">
+      <div class="field">
+        <input class="input" id="src" placeholder="Paste a YouTube / podcast / Twitch VOD URL, or a local file path…" autocomplete="off">
+        <button class="btn" id="go">Get clips ✂</button>
+      </div>
+      <div class="drop" id="drop">…or <b>drop a video file</b> here / click to browse</div>
+      <input type="file" id="file" accept="video/*,audio/*" hidden>
+      <div class="hookline hidden" id="campNote" style="margin-top:12px"></div>
+
+      <details class="campd" id="campDetails">
+      <summary><b>🎯 Campaign rules</b><span class="camps" id="campState">not set</span></summary>
+      <div class="camp" id="campBox">
+        <div class="camph">
+          <button class="btn ghost hidden" id="campClear">clear</button>
+        </div>
+        <div class="campi">Paste what a campaign says a video has to hit to get paid — how long,
+          9:16, captions, the words it wants said, the tags it wants. ClipSmith reads it, sets the
+          run to match, and marks which finished clips actually qualify.</div>
+        <textarea class="campx" id="campText" rows="2" spellcheck="false"
+          placeholder="Vertical 9:16 · 10 to 30 seconds · captions required · must show gameplay · use #gameplay · paid promotion label · no copyrighted music"></textarea>
+        <input class="campx" id="campDoc" type="text" spellcheck="false" style="margin-top:7px"
+          placeholder="…or paste a Google Docs link — Share set to Anyone with the link">
+        <div class="campb">
+          <button class="btn ghost" id="campDocGo">Fetch doc →</button>
+          <button class="btn ghost" id="campRead">Read the rules →</button>
+          <span class="camps" id="campWhy"></span>
+        </div>
+        <div class="campf hidden" id="campFields"></div>
+      </div>
+      </details>
+
+      <details class="adv">
+        <summary>Advanced options</summary>
+        <div class="opts">
+          <div class="opt"><label>Max clips</label><input type="number" id="maxClips" min="1" max="12" value="5"></div>
+          <div class="opt"><label>Whisper model</label>
+            <select id="whisper"><option>tiny</option><option>base</option><option selected>small</option><option>medium</option><option>large-v3</option></select></div>
+          <div class="opt"><label>Clip length (min s)</label><input type="number" id="clipMin" min="5" max="180" value="20"></div>
+          <div class="opt"><label>Clip length (max s)</label><input type="number" id="clipMax" min="15" max="180" value="75"></div>
+          <div class="opt"><label>Content style</label>
+            <select id="style"><option value="auto" selected>Auto-detect</option><option value="gaming">Gaming / stream</option><option value="talking">Talking / podcast</option></select></div>
+          <div class="opt" style="grid-column:1/-1"><label>LM Studio model</label>
+            <select id="model"><option>Loading models…</option></select></div>
+        </div>
+        <label class="check"><input type="checkbox" id="emojis" checked> Add contextual caption emojis</label>
+        <div class="opts" style="margin-top:10px">
+          <div class="opt"><label>Export quality</label>
+            <select id="res"><option value="720">720p (fast)</option><option value="1080" selected>1080p (HD)</option><option value="1440">1440p (QHD)</option></select></div>
+          <div class="opt" style="grid-column:1/-1"><label>Outro call-to-action (blank = none)</label>
+            <input type="text" id="cta" value="FOLLOW for part 2" maxlength="48"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="zoom" checked> Auto push-in zoom on the speaker</label>
+        <label class="check"><input type="checkbox" id="music" checked> Background music + sound effects</label>
+      </details>
+      </div><!-- /vodTab -->
+
+      <div id="driveTab" class="hidden">
+        <div class="how"><b>How this works.</b> One Google Drive folder becomes ClipSmith's inbox.
+          Drop a recording into it from the Mac — or a phone, or anywhere — and it shows up in the
+          list below a moment later. ClipSmith pulls the file down onto this machine and runs the
+          normal section picker on it, so a 2&nbsp;GB recording never has to squeeze into an email.
+          The connection is <b>read-only</b>: ClipSmith can list that folder and download a file
+          from it, never delete, move or rename anything in your Drive.</div>
+        <div class="hidden" id="driveCamp"></div>
+        <div id="driveBody"><div class="dempty">Checking Google Drive…</div></div>
+      </div>
+
+      <div id="campTab" class="hidden">
+        <div class="pmsg">Live <b>Content Rewards</b> clipping campaigns, ranked by what they pay per
+          1K views, how much budget is still unpaid and how many clippers are already in.
+          Free board from <a href="https://rasaltechsolutions.com/clipping-campaigns" target="_blank"
+          rel="noopener">Rasal Tech Solutions</a>, rebuilt hourly. Open one to read its rules, then
+          clip for it.</div>
+        <div class="opts" style="margin-top:12px">
+          <div class="opt"><label>Board</label>
+            <select id="campBoard">
+              <option value="gaming" selected>Gaming</option>
+              <option value="streamers">Streamers / creators</option>
+              <option value="overall">Overall top 10</option>
+            </select></div>
+          <div class="opt"><label>&nbsp;</label><button class="btn ghost" id="campRefresh">↻ Refresh</button></div>
+        </div>
+        <div class="livestat" id="campStats" style="margin-top:12px"></div>
+        <div id="campList"></div>
+        <div id="campBrief" class="hidden"></div>
+      </div>
+
+      <div id="liveTab" class="hidden">
+        <div class="how">
+          <b>How this works.</b> ClipSmith joins the channel's chat <b>anonymously</b> (no account, no
+          OAuth) and <b>listens while the stream is live</b>, stamping the clock every time chat goes
+          off (message rate + emote bursts against that channel's own baseline). With
+          <b>auto-clip</b> on, it also records the live picture, so the moment chat calms down it cuts
+          that moment out and renders it — no VOD, no waiting. Switch auto-clip off and it just notes
+          the timestamps, which you clip from the VOD afterwards.
+        </div>
+
+        <div class="livesplit">
+          <div class="livecard">
+            <div class="livecard-h"><span class="livedot tw"></span> Twitch — watch the chat live</div>
+            <div class="searchwrap">
+              <input class="input" id="liveCh" placeholder="Search a Twitch channel…" autocomplete="off">
+              <div class="sug hidden" id="liveSug"></div>
+            </div>
+            <div class="livewrap" style="margin-top:10px">
+              <button class="btn" id="liveGo" style="background:linear-gradient(135deg,#f87171,#ef4444);box-shadow:0 8px 24px rgba(239,68,68,.35)">🔴 Start watching</button>
+              <button class="btn ghost hidden" id="liveClipNow"
+                title="Cut the moment that just happened — pre seconds back, post forward">✂ Clip now</button>
+              <span class="livehint" id="liveHint">Pick a channel that is live right now.</span>
+            </div>
+          </div>
+          <div class="livecard">
+            <div class="livecard-h"><span class="livedot tt"></span> TikTok — record the live</div>
+            <input class="input" id="tvLink" placeholder="Paste a TikTok live link — tiktok.com/@channel/live"
+                   autocomplete="off" spellcheck="false">
+            <div class="livewrap" style="margin-top:10px">
+              <button class="btn ghost" id="tvGo">🎵 Start recording</button>
+              <span class="livehint">Buffer view, not an embed.</span>
+            </div>
+            <div class="pmsg" style="margin-top:8px">TikTok has no public embed — ClipSmith records the
+              room's own stream and listens to its guest chat feed. Hype spikes auto-clip the same way
+              once the feed connects; <b>✂ Clip now</b> works either way.</div>
+          </div>
+        </div>
+
+        <div class="chips" id="liveChips">
+          <span class="chiplbl">Listen for</span>
+          <button type="button" class="chip" data-min="10">10 min</button>
+          <button type="button" class="chip" data-min="30">30 min</button>
+          <button type="button" class="chip" data-min="60">1 hour</button>
+          <button type="button" class="chip on" data-min="0">Until I stop it</button>
+        </div>
+
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="liveAuto" checked>
+          Auto-clip every spike as it happens</label>
+        <div class="pmsg" style="margin:6px 2px 0" id="liveAutoNote">
+          Each clip takes <b>15 s before</b> chat starts going off and <b>10 s after</b> it calms down,
+          then renders straight away. This records the live video while you watch
+          (~80 MB/min; only the last 20 minutes stay on disk).</div>
+
+        <p style="color:var(--muted); font-size:12.5px; margin:12px 2px 2px">
+          <b>Listen for</b> = how long ClipSmith keeps its ear on the chat. It stops by itself at the end,
+          or hit <b>Stop watching</b> whenever you like — the spikes it already caught are kept.</p>
+      </div>
+    </div>
+
+    <div class="showcase" aria-hidden="true">
+      <div class="sc"><span class="scs">94</span><b>NOBODY SURVIVES THIS LOBBY</b><span class="cap"></span><u></u></div>
+      <div class="sc"><span class="scs">88</span><b>HE ACTUALLY TRIED THAT?</b><span class="cap"></span><u></u></div>
+      <div class="sc"><span class="scs">91</span><b>THE ONE MOVE PROS HATE</b><span class="cap"></span><u></u></div>
+      <div class="sc"><span class="scs">86</span><b>WAIT FOR THE END</b><span class="cap"></span><u></u></div>
+    </div>
+
+    <div class="hist hidden" id="homeHist"></div>
+
+    <div class="accounts hidden" id="acctBarHome"></div>
+
+    <div class="features">
+      <div class="card feat"><div class="ic">🎯</div><h4>Virality score</h4><p>Every moment ranked 0–99 on hook, flow, value &amp; trend by your local LLM.</p></div>
+      <div class="card feat"><div class="ic">💬</div><h4>Karaoke captions</h4><p>Word-by-word subtitles with keyword highlights, ready to post.</p></div>
+      <div class="card feat"><div class="ic">📱</div><h4>Smart reframing</h4><p>Auto 9:16 that follows the face <b>or the action</b> — and on streams, auto-detects your facecam and stacks it over the gameplay.</p></div>
+      <div class="card feat"><div class="ic">🔴</div><h4>Clip from Twitch live</h4><p>Watch a channel's chat while it streams, catch the hype spikes, then cut exactly those moments from the VOD.</p></div>
+      <div class="card feat"><div class="ic">🔒</div><h4>Private &amp; offline</h4><p>No uploads, no API bills. Runs entirely on your computer.</p></div>
+    </div>
+  </section>
+
+  <section id="pickSec" class="hidden">
+    <div class="card pick">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <strong style="font-size:17px;letter-spacing:-.02em">Which part should I clip?</strong>
+        <span class="badge" id="pickDur"></span>
+      </div>
+      <div class="src" id="pickTitle"></div>
+      <div id="pickVidWrap">
+        <video class="pickvid" id="pickVid" controls preload="metadata"></video>
+        <div class="setbtns">
+          <button id="setFrom">⬅ Set "from" to playhead</button>
+          <button id="setTo">Set "to" to playhead ➡</button>
+        </div>
+        <div class="pmsg" style="margin-top:6px">Tip: press <b>I</b> / <b>O</b> to set from / to at the playhead.</div>
+      </div>
+      <div class="tl" id="tl">
+        <div class="strip" id="strip"></div>
+        <div class="sel" id="tlSel"></div>
+        <div class="h" id="hFrom"><span class="tip" id="tipFrom"></span></div>
+        <div class="h" id="hTo"><span class="tip" id="tipTo"></span></div>
+        <div class="fprev" id="fprev"><img id="fprevImg" alt=""><span class="t" id="fprevT"></span></div>
+      </div>
+      <div class="pickrow">
+        <div class="tinp"><label>From</label><input type="text" id="pickFrom" autocomplete="off"></div>
+        <div class="tinp"><label>To</label><input type="text" id="pickTo" autocomplete="off"></div>
+      </div>
+      <div class="pmsg" id="pickNote" style="margin-top:8px"></div>
+      <div class="framesec">
+        <span class="lbl">Framing — how the 9:16 window follows the video</span>
+        <div class="fglabel">Auto framing</div>
+        <div class="segbtns" id="reframeSeg">
+          <button type="button" data-mode="face" class="on">👤 Face tracking</button>
+          <button type="button" data-mode="action">🎬 Action tracking</button>
+        </div>
+        <div class="fglabel">Manual control</div>
+        <div class="segbtns" id="reframeSeg2">
+          <button type="button" data-mode="region">🎯 Draw a region</button>
+          <button type="button" data-mode="split">🔀 Facecam + gameplay</button>
+        </div>
+        <div class="pmsg" style="margin-top:10px" id="frameNote"></div>
+        <div id="regionWrap" class="hidden">
+          <div class="rstage" id="rstage"><img id="rimg" alt=""><div id="rbox" class="hidden"><div class="hd" id="rhd"></div></div></div>
+          <div class="pmsg" id="rnote" style="margin-top:10px">Drag on the frame to draw a 9:16 box around the gameplay. Drag the box to move it, the corner dot to resize. Every clip crops this area.</div>
+        </div>
+        <div id="splitWrap" class="hidden">
+          <div class="pmsg" style="margin:12px 0 -4px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span><b style="color:#a78bfa">① Face cam</b> → <b>top ⅓</b> of the final clip</span>
+            <button type="button" class="btn ghost" id="swapPanels" style="padding:3px 12px;font-size:12px">⇄ Swap panels</button>
+          </div>
+          <div class="rstage" id="s1stage"><img class="simg" id="s1img" alt=""><div id="s1box" class="sbox hidden"><div class="hd" id="s1hd"></div></div></div>
+          <div class="pmsg" style="margin:14px 0 -4px"><b style="color:#34d399">② Gameplay</b> → <b>bottom ⅔</b> of the final clip</div>
+          <div class="rstage" id="s2stage"><img class="simg" id="s2img" alt=""><div id="s2box" class="sbox hidden"><div class="hd" id="s2hd"></div></div></div>
+          <div style="display:flex;gap:12px;align-items:flex-start;margin-top:12px">
+            <canvas id="compPreview" width="135" height="240"></canvas>
+            <div class="pmsg"><b>Live preview of the final 9:16 clip</b> — exactly what renders: face cam in the top third, gameplay below. If these two look swapped, hit <b>⇄ Swap panels</b>.</div>
+          </div>
+          <div class="pmsg" style="margin-top:10px"><b>Tip:</b> you don't have to draw anything — <b>Auto framing</b> finds the facecam for you. Draw here only to override it. Purple = face cam, green = gameplay; drag to move, corner dot to resize — any box shape works, each area is auto-fitted to its slot.</div>
+        </div>
+      </div>
+      <div class="pickbtns">
+        <button class="btn" id="clipSection">✂ Clip this section</button>
+        <button class="btn ghost" id="clipWhole">Clip whole video</button>
+        <button class="btn ghost" id="pickBack">← Back</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="liveSec" class="hidden">
+    <div class="card panel">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <strong style="font-size:16px" id="liveTitle">Watching chat…</strong>
+        <span class="badge" id="liveBadge" style="color:var(--red);background:rgba(251,113,133,.1);border-color:rgba(251,113,133,.35)"><span class="dot" style="background:var(--red);box-shadow:0 0 8px var(--red)"></span> LIVE</span>
+        <div style="flex:1"></div>
+        <a class="btn ghost hidden" id="liveOpenSrc" target="_blank" rel="noopener"
+           style="padding:8px 16px;font-size:13px;text-decoration:none">▶ Watch on TikTok</a>
+        <button class="btn ghost" id="liveStop" style="padding:8px 16px;font-size:13px">⏹ Stop watching</button>
+      </div>
+      <div class="livestat">
+        <div class="lstat"><div class="v" id="lsElapsed">0:00</div><div class="k">watched</div></div>
+        <div class="lstat"><div class="v" id="lsMsgs">0</div><div class="k">chat messages</div></div>
+        <div class="lstat"><div class="v" id="lsRate">0</div><div class="k">msgs / min</div></div>
+        <div class="lstat hot"><div class="v" id="lsSpikes">0</div><div class="k">hype spikes 🔥</div></div>
+        <div class="lstat hidden" id="lsRecWrap"><div class="v" id="lsRec">0:00</div><div class="k">recorded</div></div>
+      </div>
+      <div class="livemain">
+      <div class="liveleft">
+      <div class="player" id="livePlayer">
+        <div class="phd">
+          <span class="pttl"><span class="dot"></span>
+            <b id="lpName">—</b> on Twitch</span>
+          <div style="flex:1"></div>
+          <button class="ib" id="lpSound" title="Turn the sound on">🔇</button>
+          <button class="ib" id="lpWide" title="Wide">⤢</button>
+          <a class="ib" id="lpOpen" href="#" target="_blank" rel="noopener" title="Open on Twitch">↗</a>
+          <button class="ib" id="lpHide" title="Hide the video">🙈</button>
+        </div>
+        <div class="pstage" id="lpStage">
+          <div class="poff" id="lpOff">
+            <div style="font-size:26px">📺</div>
+            <p>The stream is not shown here. ClipSmith only needs the chat — the recorder runs either way.</p>
+            <button class="btn ghost" id="lpLoad" style="padding:8px 15px;font-size:12.5px">▶ Show the stream</button>
+          </div>
+        </div>
+        <div class="pfoot">Runs a few seconds behind the chat the spikes come from, so what you see and what got
+          flagged are not frame-identical. Nothing here is recorded — the recorder pulls its own copy.
+          Twitch only embeds over a hostname, so this needs <code style="font-size:11px">localhost:8080</code>
+          or <code style="font-size:11px">127.0.0.1:8080</code>, not the machine's LAN IP.</div>
+      </div>
+      <div class="player hidden" id="tvPlayer">
+        <div class="phd">
+          <span class="pttl"><span class="dot"></span>
+            <b id="tvName">—</b> on TikTok</span>
+          <div style="flex:1"></div>
+          <a class="ib" id="tvOpen" href="#" target="_blank" rel="noopener" title="Open on TikTok">↗</a>
+        </div>
+        <div class="pstage">
+          <video id="tvVideo" controls muted playsinline
+                 style="width:100%;height:100%;object-fit:contain;background:#000"></video>
+        </div>
+        <div class="pfoot">Buffer view — plays what the recorder already has on disk, a few seconds
+          behind the live stream, so what you watch is exactly what can be clipped. Starts muted:
+          the player's own speaker button unmutes it.</div>
+      </div>
+      <div id="liveSpikes"></div>
+      <div class="pmsg" id="liveNote" style="margin-top:12px"></div>
+      <div id="liveVod" class="hidden">
+        <div class="vodrow">
+          <div class="opt" style="flex:2"><label>Paste the VOD link (twitch.tv/videos/…)</label>
+            <input type="text" id="vodUrl" placeholder="https://www.twitch.tv/videos/2933247628" autocomplete="off"></div>
+          <div class="opt" style="flex:0 0 150px"><label>Offset (s)</label>
+            <input type="number" id="vodOffset" value="0" min="0" step="1"></div>
+          <button class="btn" id="vodGo">✂ Clip the spikes</button>
+        </div>
+        <div class="pmsg" style="margin-top:8px">Offset = seconds between the VOD start and when you started watching
+          (0 if you started at the beginning of the stream).</div>
+      </div>
+      <div style="margin-top:14px"><button class="btn ghost" id="liveBack" style="padding:9px 16px;font-size:13px">← Back</button></div>
+      </div>
+      <aside class="livechatcol">
+        <div class="chathead">
+          <span class="chatlbl">Live chat</span>
+          <span class="camps" id="chatSrc">—</span>
+          <span class="spacer"></span>
+          <button class="ib hidden" id="chatJump" title="Jump to latest">↓</button>
+        </div>
+        <div id="liveChat"></div>
+      </aside>
+      </div>
+      <div id="liveClipsWrap" class="hidden">
+        <div class="fglabel" style="margin-top:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+          <span id="liveClipsHead">Clips from this live</span>
+          <a class="dl hidden" id="liveZip" href="#">⬇ Download all</a>
+        </div>
+        <div class="accounts" id="acctBarLive"></div>
+        <div class="grid" id="liveClips" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="runSec" class="hidden">
+    <div class="card panel run">
+      <div class="ring" id="ring">
+        <svg viewBox="0 0 106 106" aria-hidden="true">
+          <defs>
+            <linearGradient id="gp" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#4f8cff"/>
+            </linearGradient>
+          </defs>
+          <circle class="trk" cx="53" cy="53" r="46"/>
+          <circle class="val" id="ringVal" cx="53" cy="53" r="46" stroke="url(#gp)"/>
+        </svg>
+        <b id="pct">0%</b>
+      </div>
+      <div style="min-width:0">
+        <div class="runsrc"><span id="runIco">🎬</span><span class="nm" id="runSrc">…</span></div>
+        <div class="runsub"><b id="runStage">Queued</b><span class="sep">·</span><span id="runElapsed">0:00</span> elapsed<span id="runEta"></span></div>
+        <div class="bar"><i id="bar"></i></div>
+        <div class="steps" id="steps"></div>
+      </div>
+      <div class="log" id="runLog"></div>
+    </div>
+  </section>
+
+  <div class="err hidden" id="err"></div>
+
+  <section id="resSec" class="hidden">
+    <div class="rhead">
+      <h2 id="rtitle">Your clips</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <a class="btn ghost hidden" id="dlAll" href="#" style="text-decoration:none">⬇ Download all</a>
+        <button class="btn ghost" id="again">✚ New video</button>
+      </div>
+    </div>
+    <div class="accounts" id="acctBar" style="margin-bottom:18px"></div>
+    <div class="hidden" id="campCheck"></div>
+    <div class="pmsg hidden" id="jobHist" style="margin-bottom:14px"></div>
+    <div class="how">📈 <b>Posting, measured:</b> viral-tier slots (UTC) are Sat 12:00 ·
+      Sat 02:00 · Thu 12:00 · Mon 06:00 · Wed 21:00 — early-US-morning and
+      late-afternoon clusters. Viral posts average ~10 hashtags: 5-8 niche + 2-4 broad.
+      Viral clips run 30-45 s; anything past 60 s gets flagged below.</div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section id="libSec" class="hidden">
+    <div class="rhead">
+      <h2>🎞 Clip library</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <span class="camps" id="libCount"></span>
+        <div class="chips" id="libChips" style="margin-top:0">
+          <button type="button" class="chip on" data-kind="all">All</button>
+          <button type="button" class="chip" data-kind="live">🔴 Live</button>
+          <button type="button" class="chip" data-kind="vod">📼 VOD</button>
+        </div>
+        <select class="input" id="libSort" style="flex:0 0 auto;min-width:0;width:158px">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+          <option value="day">By day</option>
+          <option value="creator">By creator</option>
+        </select>
+        <button class="btn ghost" id="libRefresh" style="padding:9px 16px;font-size:13px">↻ Refresh</button>
+        <a class="dl hidden" id="libZipAll" href="#" style="padding:9px 16px;font-size:13px">⬇ Download all</a>
+        <button class="btn ghost" id="libBack" style="padding:9px 16px;font-size:13px">← Back</button>
+      </div>
+    </div>
+    <div class="pmsg" style="margin-bottom:4px">Every clip ClipSmith has rendered — from live watches and VOD runs —
+      indexed straight off this disk, so it is all still here after a restart: play it, download it, post it.</div>
+    <div id="libGrid"></div>
+  </section>
+</main>
+
+<footer class="wrap">ClipSmith · faster-whisper + your local LM Studio model · nothing leaves this machine</footer>
+<div class="dropover hidden" id="dropOver"><div class="dropover-in">⬇&nbsp; Drop the video anywhere to upload</div></div>
+<div class="toast" id="toast"></div>
+<script src="/app.js"></script>
+<script src="/hls.js"></script>
+</body>
+</html>

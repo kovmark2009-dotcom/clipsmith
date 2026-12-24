@@ -2239,7 +2239,8 @@ async function liveStart(){
       $('#tvName').textContent = '@' + j.channel;
       $('#chatSrc').textContent = 'TikTok guest feed';
       $('#tvOpen').href = j.target || ('https://www.tiktok.com/@' + j.channel + '/live');
-      tvMount(j.live_id);
+      // the player is mounted by the poll once the recorder has a segment to
+      // play — hls.js kills itself on a playlist with nothing in it
       $('#liveTitle').textContent = 'Recording TikTok live — @' + j.channel;
       $('#liveNote').innerHTML = j.until_stop
         ? 'TikTok live chat rides a guest WebSocket feed — when it connects, hype spikes auto-clip just like Twitch; <b>✂ Clip now</b> cuts the moment you press it either way. Recording until you <b>Stop</b>.'
@@ -2314,12 +2315,39 @@ async function livePoll(){
       $('#liveNote').innerHTML += '<br>⚠ Recorder: ' + esc(j.rec.error) +
         ' — an age-restricted TikTok room needs CLIPSMITH_TIKTOK_SESSIONID in .env.';
     }
+    // the reason a spinning buffer view never starts belongs inside the player,
+    // not only in the note below the fold — this is the thing people screenshot
+    const tw = $('#tvWarn');
+    if(tw && !$('#tvPlayer').classList.contains('hidden')){
+      const recErr = (j.rec || {}).error || '';
+      if(recErr){
+        tw.innerHTML = '⚠ Recorder: ' + esc(recErr) +
+          (/ffmpeg|ffprobe/.test(recErr) ? ' — install ffmpeg and ffprobe and put them on PATH, then restart ClipSmith.'
+            : /not (currently )?live/i.test(recErr) ? ' — if the stream is up, this room turns guests away: put your TikTok `sessionid` and `tt-target-idc` cookies in .env as CLIPSMITH_TIKTOK_SESSIONID and CLIPSMITH_TIKTOK_IDC.'
+            : '');
+        tw.classList.remove('hidden');
+      }else if(liveState.platform === 'tiktok' && !(j.rec || {}).recorded
+               && (j.elapsed || 0) > 20 && j.status === 'watching'){
+        tw.textContent = '⏳ Nothing on disk to play yet — the recorder writes its first segment a few '
+          + 'seconds into the stream. Still here after a minute? Check ffmpeg/ffprobe are on PATH, '
+          + 'and for an age-restricted room add CLIPSMITH_TIKTOK_SESSIONID to .env.';
+        tw.classList.remove('hidden');
+      }else{
+        tw.classList.add('hidden');
+      }
+    }
+    // mount (or re-mount) the buffer view the moment there is something to play
+    if(liveState.platform === 'tiktok' && !tvMounted && j.status === 'watching'
+       && ((j.rec || {}).segments || 0) > 0){
+      tvMount(liveState.id);
+    }
     liveState.pre = j.pre ?? liveState.pre; liveState.post = j.post ?? liveState.post;
     $('#lsElapsed').textContent = fmt(j.elapsed) + (j.until_stop ? '' : ' / ' + fmt((j.minutes||0)*60));
     $('#lsMsgs').textContent = (j.msgs||0).toLocaleString();
     $('#lsRate').textContent = j.elapsed > 5 ? Math.round((j.msgs||0) / (j.elapsed/60)) : '—';
     $('#lsSpikes').textContent = liveState.spikes.length;
-    if(j.auto){ $('#lsRec').textContent = j.rec && j.rec.recorded ? fmt(j.rec.recorded) : '…'; }
+    if(j.auto){ const r = j.rec || {};
+      $('#lsRec').textContent = r.recorded ? fmt(r.recorded) : (r.error ? '⚠' : '…'); }
     renderSpikes(liveState.spikes);
     renderLiveClips();
     if(j.status === 'watching'){ liveTimer = setTimeout(livePoll, 1000); }
@@ -2442,13 +2470,38 @@ function finishLive(){
 }
 /* the TikTok live view plays the recorder's own buffer through hls.js — the same
    bytes the clips get cut from, so nothing here can desync from what gets clipped */
-let tvHls = null;
+let tvHls = null, tvMounted = false;
+/* hls.js fatal details, in words — a code like "levelLoadError" means nothing to
+   whoever is watching the spinner */
+const TV_WHY = {
+  levelLoadError: 'the buffer playlist stopped answering',
+  manifestLoadError: 'the ClipSmith server stopped answering for the buffer playlist',
+  manifestParsingError: 'the buffer playlist came back unreadable',
+  levelSwitchError: 'the buffer stream switched into something unplayable',
+};
 function tvMount(lid){
   const v = $('#tvVideo'); if(!v) return;
   if(tvHls){ tvHls.destroy(); tvHls = null; }
+  tvMounted = true;
   const url = `/api/live/${lid}/hls.m3u8`;
   if(window.Hls && Hls.isSupported()){
     tvHls = new Hls({liveSyncDuration: 6, maxBufferLength: 30});
+    tvHls.on(Hls.Events.ERROR, (_e, d) => {
+      if(!d || !d.fatal) return;
+      if(d.details === 'levelEmptyError'){
+        // hls.js gives up on a playlist with no segments in it — that is the
+        // recorder's buffer being empty, not a broken stream. Drop the player
+        // and let the poll mount a fresh one once segments are back.
+        tvHls.destroy(); tvHls = null; tvMounted = false;
+        return;
+      }
+      // anything else fatal: say it in the player, where the eye already is,
+      // instead of leaving the spinner turning with nothing said
+      tvUnmount();
+      $('#liveBadge').innerHTML = '<span class="dot" style="background:var(--red)"></span> STOPPED';
+      $('#liveNote').textContent = '⚠ Buffer view: ' + (TV_WHY[d.details] || d.details || 'playback failed');
+      $('#liveStop').disabled = true;
+    });
     tvHls.loadSource(url);
     tvHls.attachMedia(v);
   }else{
@@ -2457,6 +2510,7 @@ function tvMount(lid){
 }
 function tvUnmount(){
   if(tvHls){ tvHls.destroy(); tvHls = null; }
+  tvMounted = false;
   const v = $('#tvVideo'); if(v){ v.pause(); v.removeAttribute('src'); v.load(); }
   $('#tvPlayer').classList.add('hidden');
 }

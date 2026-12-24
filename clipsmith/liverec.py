@@ -201,8 +201,16 @@ class Recorder:
                 return
             try:
                 st, dur = _probe_ts(f)
+                if self.error and self.error.startswith("ffprobe could not"):
+                    self.error = None          # probes read fine again — drop the old warning
             except Exception as exc:
+                # a segment on disk nobody can measure is a dead buffer view with
+                # nothing to show for it — say so instead of swallowing it in a
+                # debug line (ffprobe missing is the usual reason)
                 log.debug("liverec: unreadable segment %s (%s)", f.name, str(exc)[:80])
+                self.error = self.error or (
+                    f"ffprobe could not read the recorded segments — is ffprobe on PATH? "
+                    f"({str(exc)[:100]})")
                 dur = 0.0
                 st = 0.0
             if dur <= 0.5:

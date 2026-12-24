@@ -196,6 +196,24 @@ Untick auto-clip and nothing is recorded: ClipSmith only notes the timestamps, s
 after the stream you paste its **VOD link** (plus an offset in seconds if you started
 watching partway in) and **✂ Clip the spikes** cuts exactly those windows.
 
+**TikTok live** works from the 🎵 card on the same tab: paste the room link and
+**Start recording**. There is no embed and no public chat API for TikTok, so the
+picture comes from the recorder itself — the **buffer view** plays the rolling
+MPEG-TS buffer back over HLS (the same bytes **✂ Clip now** cuts from), and chat
+rides TikTok's guest WebSocket feed. Two things bite on a fresh machine, and the
+watch screen now says so right under the player when they do:
+
+- **ffmpeg *and* ffprobe on PATH.** The recorder is a stream copy into ~10 s
+  segments and each segment is measured with ffprobe before it joins the buffer;
+  without either, nothing lands on disk and the buffer view has nothing to play.
+- **Your TikTok login cookies, for rooms that refuse guests.** Age-restricted
+  rooms — and machines TikTok has fingerprint-blocked — answer a guest lookup
+  with "not live" even while the stream plainly is, and the guest chat feed gets
+  blocked the same way. Sign in to TikTok in the browser, copy the `sessionid`
+  and `tt-target-idc` cookies, and put them in `.env` as
+  `CLIPSMITH_TIKTOK_SESSIONID` / `CLIPSMITH_TIKTOK_IDC` (see `.env.example`).
+  On your own account these are your session cookies; treat them like a password.
+
 **From the CLI:**
 ```powershell
 # 1. while the stream is LIVE, watch chat and record the hype spikes
@@ -635,6 +653,7 @@ Copy `.env.example` to `.env` and tweak, or pass CLI flags (flags win).
 | `CLIPSMITH_LIVE_PRE` / `_POST` | `15` / `10` | auto-clip: seconds taken before a chat spike starts / after chat calms down |
 | `CLIPSMITH_LIVE_BUFFER` | `20` | minutes of live video kept on disk while auto-clipping |
 | `CLIPSMITH_WHOLE_CLIP` | `1` | a spike window is kept whole (0 = let moment detection pick a shorter cut inside it) |
+| `CLIPSMITH_TIKTOK_SESSIONID` / `_IDC` | *(empty)* | your TikTok login cookies (`sessionid`, `tt-target-idc`) — age-restricted or fingerprint-blocked rooms refuse guest lookups without them |
 | `CLIPSMITH_YT_CLIENT_ID` / `_SECRET` | *(empty)* | OAuth **Desktop app** client — empty means the YouTube buttons stay hidden |
 | `CLIPSMITH_YT_PRIVACY` | `public` | `public` / `unlisted` / `private` for uploads |
 | `CLIPSMITH_YT_CATEGORY` | `20` | YouTube category id (20 = Gaming, 24 = Entertainment) |
